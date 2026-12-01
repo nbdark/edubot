@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Bot — Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#e9eef5;--grid:#cbd6e6;--ink:#17233b;--soft:#5b6b86;--hi:#ffd43b;--red:#e5484d;--ok:#1f9d63;--card:#fbfcfe}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Bricolage Grotesque',system-ui,sans-serif;color:var(--ink);background:var(--paper);
+ background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;padding:24px}
+.wrap{max-width:960px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+h1{margin:0;font-size:2rem;font-weight:800;letter-spacing:-.02em}
+.meta{color:var(--soft)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.box{background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:16px}
+.big{font-size:2.4rem;font-weight:800;line-height:1}
+h2{font-size:1.1rem;margin:0 0 12px}
+section{margin-bottom:20px}
+.bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.bot{display:flex;flex-direction:column;gap:6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--soft);margin-right:8px}
+.dot.online{background:var(--ok);box-shadow:0 0 0 4px #1f9d6333}
+.dot.offline,.dot.error{background:var(--red)}
+.num{font-weight:700;font-size:1.1rem}
+button{font:inherit;font-weight:600;border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:4px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--ink);color:#fff}
+button.danger{border-color:var(--red);color:var(--red)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+form{display:grid;grid-template-columns:2fr 1fr auto;gap:8px}
+input{font:inherit;padding:10px;border:2px solid var(--ink);border-radius:4px;background:#fff;min-width:0}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--grid)}
+.empty{color:var(--soft)}
+.err{color:var(--red);font-weight:600;margin-top:8px}
+@media(max-width:600px){form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Admin panel</h1><div class="meta" id="up">…</div></div>
+    <a href="/" style="color:var(--ink);font-weight:600">Aluth bot ekak connect karanna</a>
+  </header>
+
+  <div class="stats">
+    <div class="box"><div class="big" id="sOn">0</div>Online bots</div>
+    <div class="box"><div class="big" id="sAll">0</div>Total bots</div>
+    <div class="box"><div class="big" id="sUsers">0</div>Users</div>
+    <div class="box"><div class="big" id="sCh">0</div>Channels</div>
+  </div>
+
+  <section>
+    <h2>Bots</h2>
+    <div class="bots" id="bots"></div>
+  </section>
+
+  <section class="box">
+    <h2>Auto-react channels (follow karanne nehe, react witharai)</h2>
+    <form id="chForm">
+      <input id="link" placeholder="https://whatsapp.com/channel/…" required>
+      <input id="emojis" placeholder="👍 ❤️ 🔥 (optional)">
+      <button class="primary">Add</button>
+    </form>
+    <div class="err" id="err"></div>
+    <table style="margin-top:12px"><tbody id="chs"></tbody></table>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago = (ms) => { const s = Math.floor((Date.now() - ms) / 1000); if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s/60) + 'm'; if (s < 86400) return Math.floor(s/3600) + 'h'; return Math.floor(s/86400) + 'd'; };
+
+async function load(){
+  const r = await fetch('/admin/api/status'); const d = await r.json();
+  const on = d.bots.filter(b => b.status === 'online').length;
+  $('sOn').textContent = on; $('sAll').textContent = d.bots.length; $('sUsers').textContent = d.users; $('sCh').textContent = d.channels.length;
+  $('up').textContent = 'Server uptime: ' + Math.floor(d.uptime/3600) + 'h ' + Math.floor(d.uptime%3600/60) + 'm';
+  $('bots').innerHTML = d.bots.length ? d.bots.map(b => `
+    <div class="box bot">
+      <div class="num"><span class="dot ${esc(b.status)}"></span>${esc(b.number ? '+' + b.number : b.id)}</div>
+      <div class="meta">${esc(b.status)}${b.connectedAt ? ' • online for ' + ago(b.connectedAt) : ''} • ${b.users} user${b.users === 1 ? '' : 's'}</div>
+      <div><button class="danger" data-rm="${esc(b.id)}">Remove</button></div>
+    </div>`).join('') : '<div class="empty">Bot kenek connect karala nehe.</div>';
+  $('chs').innerHTML = d.channels.length ? d.channels.map(c => `
+    <tr><td><b>${esc(c.name)}</b><br><span class="meta">${esc(c.owner === '*' ? 'global' : '+' + c.owner)}</span></td>
+    <td>${esc(c.emojis.join(' '))}</td>
+    <td style="text-align:right"><button class="danger" data-ch="${esc(c.jid)}" data-owner="${esc(c.owner)}">Remove</button></td></tr>`).join('') : '<tr><td class="empty">Channel nehe.</td></tr>';
+}
+document.addEventListener('click', async (e) => {
+  const rm = e.target.dataset.rm, ch = e.target.dataset.ch;
+  if (rm && confirm('Me bot eka ayin karanna da? (WhatsApp logout wenawa)')) { await fetch('/admin/api/bots/' + encodeURIComponent(rm) + '/remove', { method:'POST' }); load(); }
+  if (ch) { await fetch('/admin/api/channels/remove', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ jid: ch, owner: e.target.dataset.owner }) }); load(); }
+});
+$('chForm').onsubmit = async (e) => {
+  e.preventDefault(); $('err').textContent = '';
+  const r = await fetch('/admin/api/channels', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ link: $('link').value, emojis: $('emojis').value }) });
+  const j = await r.json();
+  if (!r.ok) $('err').textContent = j.error; else { $('link').value = ''; $('emojis').value = ''; load(); }
+};
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>

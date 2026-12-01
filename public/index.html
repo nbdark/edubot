@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Bot — Connect</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#e9eef5;--grid:#cbd6e6;--ink:#17233b;--soft:#5b6b86;--hi:#ffd43b;--margin:#e5484d;--ok:#1f9d63;--card:#fbfcfe}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:'Bricolage Grotesque',system-ui,sans-serif;color:var(--ink);background-color:var(--paper);
+ background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px;
+ display:grid;place-items:center;padding:24px}
+main{width:100%;max-width:520px;background:var(--card);border:2px solid var(--ink);border-radius:6px;box-shadow:8px 8px 0 var(--ink);padding:36px 32px 32px 56px;position:relative}
+main::before{content:"";position:absolute;left:36px;top:0;bottom:0;width:2px;background:var(--margin);opacity:.7}
+h1{font-size:2.1rem;line-height:1.05;margin:0 0 8px;font-weight:800;letter-spacing:-.02em}
+p.lead{margin:0 0 24px;color:var(--soft);line-height:1.5}
+.tabs{display:flex;gap:8px;margin-bottom:20px}
+.tabs button{flex:1;padding:10px;border:2px solid var(--ink);background:transparent;font:inherit;font-weight:600;color:var(--ink);border-radius:4px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--hi)}
+label{display:block;font-weight:600;margin-bottom:6px}
+input{width:100%;font:inherit;padding:12px;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.go{margin-top:14px;width:100%;padding:14px;border:2px solid var(--ink);background:var(--ink);color:#fff;font:inherit;font-weight:700;border-radius:4px;cursor:pointer}
+.go:disabled{opacity:.5;cursor:wait}
+.hint{font-size:.85rem;color:var(--soft);margin-top:8px}
+#out{margin-top:26px}
+.code{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.code span{background:var(--hi);border:2px solid var(--ink);border-radius:4px;padding:8px 0;width:40px;text-align:center;font-weight:800;font-size:1.6rem}
+.code i{width:12px;align-self:center;text-align:center;font-style:normal;font-weight:800}
+ol{padding-left:20px;line-height:1.7;margin:0;color:var(--soft)}
+#qr{width:260px;height:260px;border:2px solid var(--ink);border-radius:4px;display:block;background:#fff}
+.status{font-weight:600}
+.status.ok{color:var(--ok)}.status.err{color:var(--margin)}
+.hidden{display:none}
+@media(max-width:480px){main{padding:28px 20px 24px 44px}main::before{left:26px}.code span{width:34px;font-size:1.3rem}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Oyage study bot eka connect karanna</h1>
+  <p class="lead">Pair code ekakin hari QR ekakin hari WhatsApp number eka link karanna. Link una gaman <b>.menu</b> kiyala yawanna.</p>
+
+  <div class="tabs" role="group" aria-label="Connect method">
+    <button id="tPair" aria-pressed="true">Pair code</button>
+    <button id="tQr" aria-pressed="false">QR code</button>
+  </div>
+
+  <div id="pairForm">
+    <label for="num">WhatsApp number (country code ekka)</label>
+    <input id="num" inputmode="numeric" placeholder="94771234567" autocomplete="tel">
+    <div class="hint">+ sign ekak, spaces nethuwa.</div>
+  </div>
+  <button class="go" id="go">Pair code eka ganna</button>
+
+  <div id="out" class="hidden" aria-live="polite">
+    <div class="status" id="st"></div>
+    <div id="pairBox" class="hidden">
+      <div class="code" id="code"></div>
+      <ol>
+        <li>WhatsApp → Settings → Linked devices</li>
+        <li>“Link with phone number instead” click karanna</li>
+        <li>Mee code eka type karanna</li>
+      </ol>
+    </div>
+    <div id="qrBox" class="hidden">
+      <img id="qr" alt="WhatsApp QR code">
+      <ol style="margin-top:12px"><li>WhatsApp → Linked devices → Link a device</li><li>QR eka scan karanna</li></ol>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let mode = 'pair', timer = null;
+
+function setMode(m){
+  mode = m;
+  $('tPair').setAttribute('aria-pressed', m === 'pair');
+  $('tQr').setAttribute('aria-pressed', m === 'qr');
+  $('pairForm').classList.toggle('hidden', m !== 'pair');
+  $('go').textContent = m === 'pair' ? 'Pair code eka ganna' : 'QR eka ganna';
+}
+$('tPair').onclick = () => setMode('pair');
+$('tQr').onclick = () => setMode('qr');
+
+function renderCode(c){
+  $('code').innerHTML = [...c].map(ch => ch === '-' ? '<i>-</i>' : `<span>${ch}</span>`).join('');
+}
+function say(text, cls){ const s = $('st'); s.textContent = text; s.className = 'status ' + (cls || ''); }
+
+$('go').onclick = async () => {
+  clearInterval(timer);
+  $('go').disabled = true;
+  $('out').classList.remove('hidden'); $('pairBox').classList.add('hidden'); $('qrBox').classList.add('hidden');
+  say('Hadanawa…');
+  try {
+    const r = await fetch('/api/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ mode, number: $('num').value }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Error');
+    poll(j.id);
+  } catch (e) { say(e.message, 'err'); $('go').disabled = false; }
+};
+
+function poll(id){
+  const tick = async () => {
+    const j = await (await fetch('/api/status/' + id)).json();
+    if (j.status === 'waiting_pair' && j.pairCode) { say('Me code eka WhatsApp ekata dala danna:'); renderCode(j.pairCode); $('pairBox').classList.remove('hidden'); }
+    else if (j.status === 'waiting_qr' && j.qr) { say('QR eka scan karanna:'); $('qr').src = j.qr; $('qrBox').classList.remove('hidden'); }
+    else if (j.status === 'online') { say('✅ Connect una! ' + (j.number || '') + ' — dan WhatsApp eke .menu yawanna.', 'ok'); $('pairBox').classList.add('hidden'); $('qrBox').classList.add('hidden'); clearInterval(timer); $('go').disabled = false; }
+    else if (j.status === 'error') { say(j.error || 'Error una', 'err'); clearInterval(timer); $('go').disabled = false; }
+    else if (j.status === 'expired') { say('Time out una. Aye try karanna.', 'err'); clearInterval(timer); $('go').disabled = false; }
+  };
+  tick(); timer = setInterval(tick, 2000);
+}
+</script>
+</body>
+</html>
